@@ -10,3 +10,13 @@ A read answers `{ status, message }` or `{ status, messages, next_resource }`. A
 Resource placeholders and links are not their contents: use the CLI instructions included in this skill and lark-cli to follow nested messages and fetch relevant attachments and documents within bot access; try available sources and reasonable alternatives before escalating a specific missing resource that actually blocks completion.
 
 Routing and trigger reads include `source_url` when available: use that exact original-message link as the source reference when creating a related issue or PR. Do not substitute the chat or root-message link for a follow-up. If only `source_url_read` is present, read that resource for `message.message_app_link`; if unavailable, retain the trigger reference rather than inventing a URL. Links do not grant recipients access to the conversation.
+
+## Notifying another Feishu bot
+
+A bot sees a mention only when the message carries a structured `at` element. Typing `@name` as literal text renders as text and notifies nobody. To call another bot, send a post whose first element is an `at` node:
+
+```bash
+lark-cli im +messages-send --chat-id oc_xxx --msg-type post --content '{"zh_cn":{"content":[[{"tag":"at","user_id":"ou_...","user_name":"example-bot"},{"tag":"text","text":" 请处理这个任务"}]]}}'
+```
+
+Resolve `user_id` from this app's own view: the chat membership shortcut in `lark-cli im --help` returns the chat's bots with the open_id each one has under this app, and a message this bot received carries the sender's `open_bot_id` and `mentions[]`. An open_id another bot reports for itself is valid only inside that bot's app, so using it mentions the wrong bot or person. A reply that opens with the same `@name` is sent as a rich-text post with a real mention when the name matches someone in the chat; an unresolved name stays literal text.

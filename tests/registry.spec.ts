@@ -162,14 +162,41 @@ describe('Source registry', () => {
     // A direct chat has no topic stream: Feishu answers reply_in_thread with 2200.
     expect(run.mock.calls[0]![1]).not.toContain('--reply-in-thread')
   })
-  it('replies in the topic for a group and keeps a leading mention out of the @file path', () => {
+  it('replies in the topic for a group and turns a resolved mention into a rich-text post', () => {
     // Group chats get the topic stream.
     expect(feishuReplyArgs('om_1', '收到', false, 'key')).toEqual(expect.arrayContaining(['--markdown', '收到', '--reply-in-thread']))
-    // lark-cli reads a flag value starting with @ as a file reference, so the text goes through --content instead.
-    const mention = feishuReplyArgs('om_1', '@bot 收到', true, 'key')
-    expect(mention).toEqual(expect.arrayContaining(['--content', JSON.stringify({ text: '@bot 收到' })]))
-    expect(mention).not.toContain('--markdown')
-    expect(mention).not.toContain('--reply-in-thread')
+    // A resolved @name becomes a post whose first element is an at node; plain-text @ notifies nobody.
+    const mention = feishuReplyArgs('om_1', '@hermes-97x 连接测试', true, 'key', { id: 'ou_hermes', name: 'hermes-97x' })
+    expect(mention).toEqual(expect.arrayContaining(['--content', JSON.stringify({ zh_cn: { content: [[
+      { tag: 'at', user_id: 'ou_hermes', user_name: 'hermes-97x' }, { tag: 'text', text: ' 连接测试' }]] } }), '--msg-type', 'post']))
+    // Unresolved, lark-cli would read a flag value starting with @ as a file reference, so the text goes through --content instead.
+    const unresolved = feishuReplyArgs('om_1', '@bot 收到', true, 'key')
+    expect(unresolved).toEqual(expect.arrayContaining(['--content', JSON.stringify({ text: '@bot 收到' })]))
+    expect(unresolved).not.toContain('--markdown')
+    expect(unresolved).not.toContain('--reply-in-thread')
+  })
+  it('resolves a leading mention to the chat member open_id and still replies when the lookup fails', async () => {
+    const sources = new SourceRegistry(() => SettingsSchema.parse({}))
+    sources.register(feishuKind)
+    const trigger = feishuTrigger({ message_id: 'om_group', chat_id: 'oc_group', chat_type: 'group', sender_id: 'ou_alice', sender_type: 'user',
+      content: 'fix it', create_time: '1757376000000' }, 'ou_bot', 'cli_bot')!
+    const channel = trigger.channel!
+    const commands = new Commands(() => testDeployment(), {}, new AbortController().signal)
+    const lark = vi.spyOn(commands, 'lark')
+    lark.mockResolvedValueOnce({ bots: [{ member_id: 'ou_hermes', name: 'hermes-97x' }], users: [], has_more: false } as never)
+    lark.mockResolvedValueOnce({} as never)
+    const reply: OutboundMessage = { id: 'reply-2', channel, text: '@hermes-97x 连接测试，收到请回复 ok', kind: 'reply' }
+    expect(await sources.send(reply, commands)).toBe('sent')
+    expect(lark.mock.calls[0]![0]).toEqual(expect.arrayContaining(['+chat-members-list', '--chat-id', 'oc_group', '--member-types', 'bot,user']))
+    expect(lark.mock.calls[1]![0]).toEqual(expect.arrayContaining(['+messages-reply', '--msg-type', 'post', '--content',
+      JSON.stringify({ zh_cn: { content: [[{ tag: 'at', user_id: 'ou_hermes', user_name: 'hermes-97x' },
+        { tag: 'text', text: ' 连接测试，收到请回复 ok' }]] } })]))
+    // A failed member lookup never blocks the reply; it goes out as the text message it used to be.
+    lark.mockRejectedValueOnce(new Error('rate limited'))
+    lark.mockResolvedValueOnce({} as never)
+    const ghost: OutboundMessage = { id: 'reply-3', channel, text: '@ghost 收到', kind: 'reply' }
+    expect(await sources.send(ghost, commands)).toBe('sent')
+    expect(lark.mock.calls[3]![0]).toEqual(expect.arrayContaining(['--content', JSON.stringify({ text: '@ghost 收到' })]))
   })
   it('keeps a local file location visible instead of hiding it behind a link label', () => {
     const text = '周报完成：[关系图谱 HTML](<C:/work/近一周.html>)、[Markdown](C:/work/周报.md)、[PR](<https://github.com/x/y/pull/1>)。'
