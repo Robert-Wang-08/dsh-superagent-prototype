@@ -47,14 +47,16 @@ it('defines the worker preset Executor Sessions run under, with a shell that mov
   for (const ignored of ['modelSelection', 'modelDiscovery']) {
     expect(named('@deepseek-ai/dsh-tool-subagent')[0]).not.toHaveProperty(ignored)
   }
-  // What a worker needs, and none of what asks a person, presents, plans, changes the profile, schedules, sets goals or runs workflows.
+  // What a worker needs, and none of what asks a person, presents, plans, changes the profile, schedules or sets goals.
   for (const name of ['@deepseek-ai/dsh-tool-fs', '@deepseek-ai/dsh-tool-fs-search', '@deepseek-ai/dsh-tool-bash', '@deepseek-ai/dsh-tool-skill',
     '@deepseek-ai/dsh-tool-todo', '@deepseek-ai/dsh-tool-subagent', '@deepseek-ai/dsh-tool-subagent-control', '@deepseek-ai/dsh-compaction-basic',
     '@deepseek-ai/dsh-compaction-tool-result-pruner', '@deepseek-ai/dsh-agent-instructions']) expect(named(name).length).toBeGreaterThan(0)
+  // PTC multi-agent work: the Executor Session runs the workflow engine itself, through the `workflow` tool.
+  expect(named('@deepseek-ai/dsh-workflow-ptc')).toEqual([expect.objectContaining({ provider: 'spawn' })])
+  expect(named('@deepseek-ai/dsh-tool-workflow')).toEqual([undefined])
   const names = plugins.map(row => row.name)
   for (const name of ['@deepseek-ai/dsh-tool-ask-user', '@deepseek-ai/dsh-tool-present', '@deepseek-ai/dsh-plan-mode', '@deepseek-ai/dsh-plugin-manager/tools',
-    '@deepseek-ai/dsh-plugin-market/tools', '@deepseek-ai/dsh-tool-schedule', '@deepseek-ai/dsh-tool-goal', '@deepseek-ai/dsh-command-goal',
-    '@deepseek-ai/dsh-tool-workflow', '@deepseek-ai/dsh-workflow-ptc']) expect(names).not.toContain(name)
+    '@deepseek-ai/dsh-plugin-market/tools', '@deepseek-ai/dsh-tool-schedule', '@deepseek-ai/dsh-tool-goal', '@deepseek-ai/dsh-command-goal']) expect(names).not.toContain(name)
 })
 
 it('defines the router preset the main Session runs under: the worker\'s 5-second shell and job waits, and only the tools it uses', async () => {
