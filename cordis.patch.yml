@@ -13,10 +13,13 @@
     # The agent preset of every Executor Session (WORKER_PRESET in src/app/sessions.ts); the main Session has its own, below.
     # It is DSH's `standard` preset with only what a worker needs, and a shell whose foreground command moves to a background job
     # after 5 seconds, so a long command does not hold back a person's message, which the Session takes at its next step. Left
-    # out: questions to a person, presenting, plan mode, the plugin manager and market, scheduling, goals, workflows, web fetch,
+    # out: questions to a person, presenting, plan mode, the plugin manager and market, scheduling, goals, web fetch,
     # and forked subagents, which would run under this preset; spawned subagents run under `standard`, whose shell moves a
     # command to a background job only after 60 seconds, as a subagent's jobs are killed when it ends. A preset row has no
     # setting that hides it from the preset picker, so its name and description say whom it is for.
+    # The PTC workflow engine and its tool stay in: an Executor Session runs PTC multi-agent work through `workflow`, whose
+    # `agent()` children use the worker's own subagent provider, so the ticket's multi-agent routing does not need a second
+    # orchestration path.
     - id: dsh-superagent-worker-preset
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -113,6 +116,16 @@
                   toolName: subagent
                   modelSelectionSettings: true
                   agentPreset: standard
+              # PTC multi-agent work an Executor Session runs itself: the workflow engine has its own isolate above, and
+              # `workflow` is the tool that starts a run; `agent()` children use the `spawn` provider registered here.
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+                  maxConcurrentAgents: 6
+                  maxTotalAgents: 48
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
           - id: tool-todo
             name: '@deepseek-ai/dsh-tool-todo'
             config:
